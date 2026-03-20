@@ -1,6 +1,12 @@
 import './styles.css';
 import { getFirebaseServices } from './firebase.js';
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 
 const TODAY = new Date();
@@ -20,7 +26,7 @@ const COLORS = [
   { key: 'todo', bg: 'rgba(122,184,212,0.18)', fg: '#7ab8d4', label: 'シアン' },
 ];
 
-const TYPES = ['フェーズ', '習慣', 'TODO', 'マイルストーン'];
+const TYPES = ['フェーズ', '習慣', 'TODO'];
 
 let items = [
   {
@@ -93,8 +99,8 @@ const _fb = getFirebaseServices();
 let fbUid = null;
 let fbUnsub = null;
 let fbSyncReady = !_fb.firebaseConfigured;
-let fbSignInAttempted = false;
 let fbSeedUploaded = false;
+let authLock = false;
 
 function toFirestoreItem(it) {
   return {
@@ -112,24 +118,37 @@ function toFirestoreItem(it) {
 if (_fb.firebaseConfigured) {
   onAuthStateChanged(_fb.auth, (user) => {
     if (!user) {
-      // Anonymous sign-in: only runs once (or no-ops if already signed in).
-      if (!fbSignInAttempted) {
-        fbSignInAttempted = true;
-        signInAnonymously(_fb.auth).catch(() => {});
-      }
+      // Signed out.
+      authLock = true;
+      fbUid = null;
+      fbSeedUploaded = false;
+      if (fbUnsub) fbUnsub();
+      fbUnsub = null;
+      fbSyncReady = false;
+      updateAuthUI(null);
+      // Force lock: show login modal and prevent other interactions.
+      const bg = document.getElementById('modal-bg');
+      const isOpen = bg && bg.style.display !== 'none';
+      if (!isOpen) openAuthModal('login');
       return;
     }
 
+    authLock = false;
     fbUid = user.uid;
     if (fbUnsub) fbUnsub();
+    fbSeedUploaded = false;
     fbSyncReady = false;
+    updateAuthUI(user);
 
     const colRef = collection(_fb.db, 'users', fbUid, 'items');
     fbUnsub = onSnapshot(colRef, (snap) => {
+      // Keep backward compatibility: if old "マイルストーン" items exist,
+      // we simply exclude them from the app.
       const remoteItems = snap.docs.map((d) => d.data());
+      const filteredItems = remoteItems.filter((it) => it.type !== 'マイルストーン');
 
       // First run: if Firestore is empty, upload local seed data once.
-      if (remoteItems.length === 0 && !fbSeedUploaded && items.length > 0) {
+      if (filteredItems.length === 0 && !fbSeedUploaded && items.length > 0) {
         fbSeedUploaded = true;
         items.forEach((it) => {
           const ref = doc(_fb.db, 'users', fbUid, 'items', String(it.id));
@@ -140,7 +159,7 @@ if (_fb.firebaseConfigured) {
         return;
       }
 
-      items = remoteItems;
+      items = filteredItems;
       nid = items.reduce((mx, it) => Math.max(mx, Number(it.id) || 0), 0) + 1;
       fbSyncReady = true;
 
@@ -173,6 +192,10 @@ function overlaps(item, a, b) {
 const TAB_LABELS = { calendar: 'カレンダー', roadmap: 'ロードマップ' };
 
 function switchPage(p) {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   currentPage = p;
   document.querySelectorAll('.page').forEach((el) => el.classList.remove('active'));
   document.querySelectorAll('.tab').forEach((el) => el.classList.remove('active'));
@@ -188,17 +211,29 @@ function switchPage(p) {
 // CALENDAR
 // ───────────────────────────────────────
 function calNav(d) {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   if (calView === 'month') calDate = new Date(calDate.getFullYear(), calDate.getMonth() + d, 1);
   else if (calView === 'week') calDate = new Date(calDate.getFullYear(), calDate.getMonth(), calDate.getDate() + d * 7);
   else calDate = new Date(calDate.getFullYear(), calDate.getMonth(), calDate.getDate() + d);
   renderCal();
 }
 function calToday() {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   calDate = new Date(TODAY);
   if (calView === 'month') calDate.setDate(1);
   renderCal();
 }
 function setCalView(v) {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   calView = v;
   document.querySelectorAll('.vs-btn').forEach((b) =>
     b.classList.toggle('active', b.textContent === { month: '月', week: '週', day: '日' }[v]),
@@ -250,9 +285,11 @@ function renderMonth() {
     pdim = new Date(y, m, 0).getDate();
   const mStart = new Date(y, m, 1 - sd),
     mEnd = new Date(y, m + 1, 7 - ((dim + sd) % 7 || 7));
-  const rel = items.filter((i) => overlaps(i, mStart, mEnd));
+  const viewStartDs = fmt(mStart);
+  // Month view: phases are not needed, so exclude them from rendering.
+  const rel = items.filter((i) => i.type !== 'フェーズ' && overlaps(i, mStart, mEnd));
   assignRows([...rel]);
-  const MAX = 3;
+  const MAX = 5;
 
   const DOW = ['日', '月', '火', '水', '木', '金', '土'];
   let cells = [];
@@ -279,9 +316,20 @@ function renderMonth() {
         continue;
       }
       const C = COLORS[it.color];
-      const show = it.start === ds || dow === 0;
+      const show = true;
       const bc = barClass(it, d, dow);
-      bars += `<div class="bar-row"><div class="bar ${bc}${it.done ? ' done' : ''}" style="background:${C.bg};color:${C.fg}" onclick="event.stopPropagation();openEditModal(${it.id})">${show ? it.title : ''}</div></div>`;
+      const icon = it.type === '習慣' ? '●' : '▢';
+      const phaseMatch = it.title.match(/Phase\s*(\d+)/i);
+      const phaseNum = phaseMatch ? `Phase${phaseMatch[1]}` : '';
+      const phaseTitle = phaseMatch ? it.title.split(/[：:]/).slice(1).join(':').trim() : it.title;
+      const phasePart = phaseNum ? `<span class="phase-pill">${phaseNum}</span>` : '';
+      const content =
+        it.type === 'フェーズ'
+          ? `${phasePart}${phasePart ? ' ' : ''}${phaseTitle}`
+          : show
+            ? `${icon} ${it.title}`
+            : icon;
+      bars += `<div class="bar-row"><div class="bar ${bc}${it.done ? ' done' : ''}" style="background:${C.bg};color:${C.fg}" onclick="event.stopPropagation();openEditModal(${it.id})">${content}</div></div>`;
     }
     if (over) bars += `<div class="overflow-tag">+${over}</div>`;
     html += `<div class="day-cell ${other ? 'dim' : ''} ${isToday ? 'today' : ''}" onclick="openAddOnDate('${ds}')"><div class="dn">${d.getDate()}</div>${bars}</div>`;
@@ -299,25 +347,53 @@ function renderWeek() {
   document.getElementById('cal-title').textContent = `${fmts(ws)} 〜 ${fmts(we)}`;
   const DOW = ['日', '月', '火', '水', '木', '金', '土'];
   const rel = items.filter((i) => overlaps(i, ws, we));
-  let html = `<div class="dow-row">`;
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(ws);
-    d.setDate(d.getDate() + i);
-    const isT = fmt(d) === fmt(TODAY);
-    html += `<div class="dow-cell" style="${isT ? 'color:var(--accent)' : ''}">${DOW[d.getDay()]} ${d.getDate()}</div>`;
-  }
-  html += `</div><div class="week-grid">`;
+  const phaseSorted = items.filter((i) => i.type === 'フェーズ').sort((a, b) => a.start.localeCompare(b.start));
+  const phaseIndexById = new Map(phaseSorted.map((ph, idx) => [ph.id, idx]));
+  const extractPhaseTitle = (title) => {
+    // Expect titles like "Phase 2：xxx" (or "Phase 2:xxx"). If it doesn't match, fallback to removing up to first colon.
+    const m = title.match(/Phase\s*\d+\s*[：:]\s*(.*)$/i);
+    if (m) return m[1].trim();
+    const parts = title.split(/[：:]/);
+    return parts.length > 1 ? parts.slice(1).join(':').trim() : title;
+  };
+  let html = `<div class="week-grid">`;
   for (let i = 0; i < 7; i++) {
     const d = new Date(ws);
     d.setDate(d.getDate() + i);
     const ds = fmt(d),
       isT = ds === fmt(TODAY);
-    const here = rel.filter((it) => inRange(it, d));
-    html += `<div class="week-cell" onclick="openAddOnDate('${ds}')"><div class="week-dn ${isT ? 'today' : ''}">${d.getDate()}</div>`;
-    here.forEach((it) => {
+    // Phase indicator (single). TODO/習慣は別枠で出す。
+    const phaseForDay = rel.find((it) => it.type === 'フェーズ' && inRange(it, d));
+    const here = rel.filter((it) => it.type !== 'フェーズ' && inRange(it, d));
+
+    const MAX_WEEK_BARS = 6;
+    const sortedHere = here
+      .slice()
+      .sort((a, b) => {
+        // undone first
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        // habits before todos
+        if (a.type !== b.type) return a.type === '習慣' ? -1 : 1;
+        return a.start.localeCompare(b.start);
+      });
+    const overflow = Math.max(0, sortedHere.length - MAX_WEEK_BARS);
+    html += `<div class="week-cell" onclick="openAddOnDate('${ds}')"><div class="week-dn ${isT ? 'today' : ''}">${DOW[d.getDay()]} ${d.getDate()}</div>`;
+    if (phaseForDay) {
+      const PC = COLORS[phaseForDay.color];
+      const idx = phaseIndexById.get(phaseForDay.id);
+      const phaseNum = typeof idx === 'number' ? `Phase ${idx}` : 'Phase';
+      const phaseTitle = extractPhaseTitle(phaseForDay.title);
+      html += `<div class="week-phase-indicator"><span class="phase-pill" style="background:${PC.bg};border-color:${PC.fg};color:${PC.fg}">${phaseNum}</span><span class="week-phase-title">${phaseTitle}</span></div>`;
+    }
+
+    sortedHere.slice(0, MAX_WEEK_BARS).forEach((it) => {
       const C = COLORS[it.color];
-      html += `<div class="week-bar${it.done ? ' done' : ''}" style="background:${C.bg};color:${C.fg}" onclick="event.stopPropagation();openEditModal(${it.id})">${it.title}</div>`;
+      const icon = it.type === '習慣' ? '●' : '▢';
+      html += `<div class="week-bar${it.done ? ' done' : ''}" style="background:${C.bg};color:${C.fg}" onclick="event.stopPropagation();openEditModal(${it.id})">${icon} ${it.title}</div>`;
     });
+    if (overflow) {
+      html += `<div class="overflow-tag week-overflow">+${overflow}</div>`;
+    }
     html += `</div>`;
   }
   html += `</div>`;
@@ -353,7 +429,7 @@ function renderDay() {
 function renderRoadmap() {
   const phases = items.filter((i) => i.type === 'フェーズ').sort((a, b) => a.start.localeCompare(b.start));
   const habits = items.filter((i) => i.type === '習慣');
-  const todos = items.filter((i) => i.type === 'TODO' || i.type === 'マイルストーン');
+  const todos = items.filter((i) => i.type === 'TODO');
   const PHASE_COLORS = [
     { bg: 'var(--phase0bg)', border: 'var(--phase0border)', fg: 'var(--phase0)', badge: 'rgba(74,155,127,.25)', badgeFg: '#4a9b7f' },
     { bg: 'var(--phase1bg)', border: 'var(--phase1border)', fg: 'var(--phase1)', badge: 'rgba(107,143,212,.25)', badgeFg: '#6b8fd4' },
@@ -372,7 +448,8 @@ function renderRoadmap() {
 
   phases.forEach((ph, pi) => {
     const C = PHASE_COLORS[pi % PHASE_COLORS.length];
-    const phTodos = todos.filter((t) => t.start >= ph.start && t.start <= ph.end);
+    // Show TODOs that overlap this phase period (not only those whose start is inside).
+    const phTodos = todos.filter((t) => t.start <= ph.end && t.end >= ph.start);
     html += `<div class="phase-card" style="background:${C.bg};border-color:${C.border}">
       <div class="phase-header">
         <div class="phase-badge" style="background:${C.badge};color:${C.badgeFg}">Phase ${pi}</div>
@@ -390,9 +467,10 @@ function renderRoadmap() {
 
     phTodos.forEach((t) => {
       const C2 = COLORS[t.color];
+      const crosses = t.start < ph.start || t.end > ph.end;
       html += `<div class="todo-item" onclick="openEditModal(${t.id})">
         <div class="todo-check ${t.done ? 'done' : ''}" onclick="event.stopPropagation();toggleDone(${t.id})">${t.done ? '✓' : ''}</div>
-        <div class="todo-text ${t.done ? 'done' : ''}">${t.title}</div>
+        <div class="todo-text ${t.done ? 'done' : ''}">${t.title}${crosses ? ' <span style="font-size:11px;color:var(--text3)">跨り</span>' : ''}</div>
         <div class="todo-dates">
           <span class="todo-date-pill" onclick="event.stopPropagation();openDateEditModal(${t.id},'start')">${t.start}</span>
           <span style="color:var(--text3)">〜</span>
@@ -432,23 +510,248 @@ function renderRoadmap() {
 // ───────────────────────────────────────
 // MODAL
 // ───────────────────────────────────────
+function updateAuthUI(user) {
+  const authBtn = document.getElementById('auth-btn');
+  const addBtn = document.getElementById('add-btn');
+  const userNameBtn = document.getElementById('user-name-btn');
+  if (!authBtn || !addBtn) return;
+
+  if (user) {
+    authBtn.textContent = 'ログアウト';
+    authBtn.onclick = () => logout();
+    addBtn.disabled = false;
+    if (userNameBtn) {
+      const name = user.displayName || localStorage.getItem('lastUsername') || 'ユーザー名未設定';
+      userNameBtn.textContent = name;
+      userNameBtn.onclick = () => openUsernameModal();
+    }
+  } else {
+    authBtn.textContent = 'ログイン';
+    authBtn.onclick = () => openAuthModal('login');
+    // Firebase有効な場合は、ログイン前は編集ボタンを無効にする。
+    addBtn.disabled = true;
+    if (userNameBtn) {
+      userNameBtn.textContent = localStorage.getItem('lastUsername') || 'ユーザー名未設定';
+      userNameBtn.onclick = () => openAuthModal('login');
+    }
+  }
+}
+
+function openAuthModal(mode = 'login') {
+  if (!_fb.firebaseConfigured) {
+    alert('Firebaseの設定がありません（.env.local で VITE_FIREBASE_* を設定してください）。');
+    return;
+  }
+
+  const isSignup = mode === 'signup';
+  const suggestedUsername = _fb.auth.currentUser?.displayName || localStorage.getItem('lastUsername') || '';
+  const safeUsername = suggestedUsername
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+  document.getElementById('modal-content').innerHTML = `
+    <h3>${isSignup ? '新規登録' : 'ログイン'}</h3>
+    <div class="form-group">
+      <label class="form-label">メールアドレス</label>
+      <input class="form-input" id="auth-email" type="email" placeholder="example@example.com" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">パスワード</label>
+      <input class="form-input" id="auth-password" type="password" placeholder="パスワード" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">ユーザー名</label>
+      <input class="form-input" id="auth-username" type="text" value="${safeUsername}" placeholder="例：Yukki" />
+    </div>
+    <div class="modal-actions">
+      <button class="mbtn mbtn-cancel" onclick="closeModal()">キャンセル</button>
+      <button class="mbtn mbtn-save" onclick="submitAuth('${mode}')">${isSignup ? '登録' : 'ログイン'}</button>
+    </div>
+  `;
+
+  document.getElementById('modal-bg').style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => {
+    const el = document.getElementById('auth-email');
+    if (el) el.focus();
+  }, 0);
+}
+
+async function submitAuth(mode) {
+  if (!_fb.firebaseConfigured) return;
+
+  const email = document.getElementById('auth-email')?.value.trim();
+  const password = document.getElementById('auth-password')?.value || '';
+
+  if (!email || !password) {
+    alert('メールアドレスとパスワードを入力してください。');
+    return;
+  }
+
+  try {
+    if (mode === 'signup') {
+      await createUserWithEmailAndPassword(_fb.auth, email, password);
+    } else {
+      await signInWithEmailAndPassword(_fb.auth, email, password);
+    }
+
+    const unameEl = document.getElementById('auth-username');
+    const username = unameEl ? unameEl.value.trim() : '';
+    if (username) {
+      await updateProfile(_fb.auth.currentUser, { displayName: username });
+      localStorage.setItem('lastUsername', username);
+    }
+
+    authLock = false;
+    updateAuthUI(_fb.auth.currentUser);
+    closeModal();
+  } catch (e) {
+    console.error(e);
+    alert(e?.message || '認証に失敗しました');
+  }
+}
+
+async function logout() {
+  if (!_fb.firebaseConfigured) return;
+  try {
+    await signOut(_fb.auth);
+  } catch (e) {
+    console.error(e);
+    alert(e?.message || 'ログアウトに失敗しました');
+  }
+}
+
+function openUsernameModal() {
+  if (!_fb.firebaseConfigured) {
+    alert('Firebaseの設定がありません。');
+    return;
+  }
+
+  if (!fbUid) {
+    openAuthModal('login');
+    return;
+  }
+
+  const current = _fb.auth.currentUser?.displayName || localStorage.getItem('lastUsername') || '';
+  document.getElementById('modal-content').innerHTML = `
+    <h3>ユーザー名の設定</h3>
+    <div class="form-group">
+      <label class="form-label">ユーザー名</label>
+      <input class="form-input" id="u-name" type="text" value="${current
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;')}" placeholder="例：Yukki" />
+    </div>
+    <div class="modal-actions">
+      <button class="mbtn mbtn-cancel" onclick="closeModal()">キャンセル</button>
+      <button class="mbtn mbtn-save" onclick="submitUsername()">保存</button>
+    </div>
+  `;
+
+  document.getElementById('modal-bg').style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => {
+    const el = document.getElementById('u-name');
+    if (el) el.focus();
+  }, 0);
+}
+
+async function submitUsername() {
+  if (!fbUid) {
+    openAuthModal('login');
+    return;
+  }
+
+  const el = document.getElementById('u-name');
+  const username = el ? el.value.trim() : '';
+  if (!username) {
+    alert('ユーザー名を入力してください。');
+    return;
+  }
+
+  try {
+    await updateProfile(_fb.auth.currentUser, { displayName: username });
+    localStorage.setItem('lastUsername', username);
+    updateAuthUI(_fb.auth.currentUser);
+    closeModal();
+  } catch (e) {
+    console.error(e);
+    alert(e?.message || 'ユーザー名の保存に失敗しました');
+  }
+}
+
+function updateThemeBtn() {
+  const btn = document.getElementById('theme-btn');
+  if (!btn) return;
+  btn.textContent = document.body.dataset.theme === 'light' ? 'ダーク' : 'ライト';
+}
+
+function applyTheme(theme) {
+  document.body.dataset.theme = theme;
+  localStorage.setItem('theme', theme);
+  updateThemeBtn();
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('theme');
+  if (saved === 'light' || saved === 'dark') {
+    applyTheme(saved);
+    return;
+  }
+  const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+  applyTheme(prefersLight ? 'light' : 'dark');
+}
+
+function toggleTheme() {
+  const cur = document.body.dataset.theme || 'dark';
+  applyTheme(cur === 'light' ? 'dark' : 'light');
+}
+
 function openAddModal() {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   showModal(null, { start: fmt(TODAY), end: fmt(TODAY) });
 }
 function openAddOnDate(ds) {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   showModal(null, { start: ds, end: ds });
 }
 function openAddForPhase(start, end) {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   showModal(null, { start, end, type: 'TODO' });
 }
 function openAddHabit() {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   showModal(null, { start: fmt(TODAY), end: fmt(TODAY), type: '習慣' });
 }
 function openEditModal(id) {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   const item = items.find((i) => i.id === id);
   if (item) showModal(item, {});
 }
 function openDateEditModal(id, field) {
+  if (_fb.firebaseConfigured && !fbUid) {
+    openAuthModal('login');
+    return;
+  }
   const item = items.find((i) => i.id === id);
   if (!item) return;
   showModal(item, { focusField: field });
@@ -535,8 +838,20 @@ async function saveItem(id) {
   const notes = document.getElementById('f-notes').value;
 
   if (_fb.firebaseConfigured && !fbUid) {
-    alert('Firebaseのログイン待ちです。少しお待ちください。');
+    openAuthModal('login');
     return;
+  }
+
+  // Enforce "phases do not overlap (by date range)".
+  // Date strings are ISO (YYYY-MM-DD), so lexicographical compare works.
+  if (_selType === 'フェーズ') {
+    const excludeId = id === null ? null : id;
+    const otherPhases = items.filter((it) => it.type === 'フェーズ' && (excludeId === null ? true : it.id !== excludeId));
+    const hasOverlap = otherPhases.some((ph) => start <= ph.end && end >= ph.start);
+    if (hasOverlap) {
+      alert('フェーズの期間が既存フェーズと重複しています。期間を調整してください。');
+      return;
+    }
   }
 
   if (id === null) {
@@ -592,7 +907,7 @@ async function saveItem(id) {
 
 async function delItem(id) {
   if (_fb.firebaseConfigured && !fbUid) {
-    alert('Firebaseのログイン待ちです。少しお待ちください。');
+    openAuthModal('login');
     return;
   }
 
@@ -612,7 +927,7 @@ async function delItem(id) {
 
 async function toggleDone(id) {
   if (_fb.firebaseConfigured && !fbUid) {
-    alert('Firebaseのログイン待ちです。少しお待ちください。');
+    openAuthModal('login');
     return;
   }
 
@@ -632,6 +947,7 @@ async function toggleDone(id) {
 }
 
 function closeModal() {
+  if (authLock) return;
   document.getElementById('modal-bg').style.display = 'none';
   document.body.style.overflow = '';
 }
@@ -644,7 +960,9 @@ document.addEventListener('keydown', (e) => {
 });
 
 // init
+initTheme();
 renderCal();
+updateAuthUI(null);
 
 // Make functions available for inline onclick handlers.
 Object.assign(window, {
@@ -658,6 +976,12 @@ Object.assign(window, {
   openAddHabit,
   openEditModal,
   openDateEditModal,
+  openAuthModal,
+  openUsernameModal,
+  submitUsername,
+  submitAuth,
+  logout,
+  toggleTheme,
   selColor,
   selType,
   saveItem,

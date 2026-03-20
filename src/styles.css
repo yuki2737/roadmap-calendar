@@ -28,6 +28,20 @@
   --todo: #7ab8d4;
   --todobg: rgba(122, 184, 212, 0.12);
 }
+
+body[data-theme='light'] {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface2: #f1f3f6;
+  --surface3: #e6e8ec;
+  --border: rgba(0, 0, 0, 0.07);
+  --border2: rgba(0, 0, 0, 0.12);
+  --text: #1a1a1a;
+  --text2: rgba(26, 26, 26, 0.6);
+  --text3: rgba(26, 26, 26, 0.35);
+  --accent: #7a5a00;
+  --accent2: #5a2f00;
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -40,6 +54,7 @@ body {
   color: var(--text);
   font-family: 'DM Sans', sans-serif;
   font-size: 14px;
+  overflow-x: hidden;
 }
 
 /* ── Layout ── */
@@ -56,6 +71,17 @@ body {
   padding: 0 24px;
   height: 52px;
   border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--surface);
+}
+
+.bottombar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  height: 52px;
+  border-top: 1px solid var(--border);
   flex-shrink: 0;
   background: var(--surface);
 }
@@ -96,6 +122,23 @@ body {
   align-items: center;
   gap: 10px;
 }
+
+.auth-btn {
+  padding: 6px 14px;
+  background: var(--surface2);
+  color: var(--text2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: 'DM Sans', sans-serif;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.auth-btn:hover {
+  opacity: 0.9;
+  background: var(--surface3);
+  color: var(--text);
+}
 .add-btn {
   padding: 6px 14px;
   background: var(--accent2);
@@ -109,6 +152,10 @@ body {
 }
 .add-btn:hover {
   opacity: 0.8;
+}
+.add-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .main {
   flex: 1;
@@ -215,13 +262,22 @@ body {
 .cal-body {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
+  /* Prevent width change when scrollbar appears/disappears (sticky header alignment) */
+  scrollbar-gutter: stable;
+  width: 100%;
 }
 .dow-row {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
+  gap: 0;
+  width: 100%;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
+  left: 0;
+  right: 0;
   background: var(--surface);
   z-index: 5;
 }
@@ -232,13 +288,15 @@ body {
   color: var(--text3);
   font-weight: 500;
   letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .month-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
 }
 .day-cell {
-  min-height: 96px;
+  min-height: 112px;
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   padding: 6px 5px 4px;
@@ -273,8 +331,8 @@ body {
   flex-shrink: 0;
 }
 .bar-row {
-  height: 17px;
-  margin-bottom: 2px;
+  height: 16px;
+  margin-bottom: 1px;
   position: relative;
 }
 .bar {
@@ -282,11 +340,11 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  height: 17px;
+  height: 16px;
   border-radius: 3px;
   font-size: 10px;
-  line-height: 17px;
-  padding: 0 5px;
+  line-height: 16px;
+  padding: 0 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -337,17 +395,20 @@ body {
 .week-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
+  gap: 0;
   flex: 1;
+  width: 100%;
+  box-sizing: border-box;
 }
 .week-cell {
-  border-right: 1px solid var(--border);
+  /* Align with header row: header doesn't have vertical borders. */
+  border-right: none;
   border-bottom: 1px solid var(--border);
   padding: 6px;
   min-height: 180px;
   cursor: pointer;
-}
-.week-cell:nth-child(7n) {
-  border-right: none;
+  box-sizing: border-box;
+  min-width: 0;
 }
 .week-cell:hover {
   background: var(--surface2);
@@ -376,6 +437,32 @@ body {
 }
 .week-bar:hover {
   opacity: 0.75;
+}
+
+.week-bar.done {
+  opacity: 0.38;
+  text-decoration: line-through;
+}
+
+.week-phase-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 6px;
+  overflow: hidden;
+}
+
+.week-phase-title {
+  flex: 1;
+  font-size: 11px;
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.week-overflow {
+  margin-top: 2px;
 }
 
 /* day view */
@@ -575,6 +662,22 @@ body {
 .todo-date-pill:hover {
   border-color: var(--border2);
 }
+
+.phase-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--surface2);
+  font-size: 10px;
+  line-height: 16px;
+  height: 16px;
+  margin-right: 6px;
+  font-weight: 700;
+  box-sizing: border-box;
+}
 .add-todo-btn {
   display: flex;
   align-items: center;
@@ -770,5 +873,143 @@ body {
 ::-webkit-scrollbar-thumb {
   background: var(--surface3);
   border-radius: 4px;
+}
+
+/* ── Mobile tweaks ───────────────────────── */
+@media (max-width: 480px) {
+  .topbar {
+    padding: 0 12px;
+  }
+
+  .bottombar {
+    padding: 0 12px;
+  }
+
+  .tab-bar {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  .tab {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  #auth-btn,
+  #user-name-btn,
+  #add-btn {
+    white-space: nowrap;
+  }
+
+  .auth-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .add-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .cal-header {
+    padding: 12px 12px 8px;
+  }
+
+  .main {
+    overflow: hidden;
+  }
+
+  .day-cell {
+    min-height: 90px;
+    padding: 4px 4px 3px;
+  }
+
+  .dn {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+
+  .bar-row {
+    height: 14px;
+    margin-bottom: 1px;
+  }
+
+  .bar {
+    height: 14px;
+    line-height: 14px;
+    font-size: 9px;
+    padding: 0 3px;
+  }
+
+  .phase-pill {
+    height: 13px;
+    line-height: 13px;
+    font-size: 9px;
+    padding: 0 7px;
+    margin-right: 3px;
+  }
+
+  .week-cell {
+    min-height: 110px;
+    padding: 4px;
+  }
+  .week-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .week-dn {
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+
+  .week-bar {
+    height: 14px;
+    line-height: 14px;
+    font-size: 9px;
+    padding: 0 6px;
+    margin-bottom: 1px;
+    border-radius: 3px;
+  }
+
+  .week-phase-indicator {
+    margin: 1px 0 3px;
+    gap: 4px;
+  }
+
+  .week-phase-title {
+    font-size: 9px;
+  }
+
+  .week-overflow {
+    margin-top: 0px;
+  }
+
+  .habit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rm-wrap {
+    padding: 12px;
+  }
+
+  .modal {
+    width: min(380px, 92vw);
+    padding: 18px 18px;
+  }
+
+  .form-input {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
 }
 

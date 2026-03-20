@@ -14,12 +14,10 @@
       <!-- TOP BAR -->
       <div class="topbar">
         <div class="logo">roadmap-calendar</div>
-        <div class="tab-bar">
-          <button class="tab active" onclick="switchPage('calendar')">カレンダー</button>
-          <button class="tab" onclick="switchPage('roadmap')">ロードマップ</button>
-        </div>
         <div class="topbar-right">
           <button class="add-btn" id="add-btn" onclick="openAddModal()">＋ 追加</button>
+          <button class="auth-btn" id="auth-btn" onclick="openAuthModal('login')">ログイン</button>
+          <button class="auth-btn username-btn" id="user-name-btn" onclick="openUsernameModal()">ユーザー名</button>
         </div>
       </div>
 
@@ -48,6 +46,14 @@
         <div class="page" id="page-roadmap">
           <div class="rm-wrap" id="rm-wrap"></div>
         </div>
+      </div>
+
+      <div class="bottombar">
+        <div class="tab-bar">
+          <button class="tab active" onclick="switchPage('calendar')">カレンダー</button>
+          <button class="tab" onclick="switchPage('roadmap')">ロードマップ</button>
+        </div>
+        <button class="auth-btn" id="theme-btn" onclick="toggleTheme()">ライト</button>
       </div>
     </div>
 
