@@ -1,0 +1,18 @@
+{
+  "name": "roadmap-calendar",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "firebase": "^12.11.0",
+    "vite": "^8.0.1"
+  }
+}

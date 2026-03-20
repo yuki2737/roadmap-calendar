@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>roadmap-calendar</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="shell">
+      <!-- TOP BAR -->
+      <div class="topbar">
+        <div class="logo">roadmap-calendar</div>
+        <div class="tab-bar">
+          <button class="tab active" onclick="switchPage('calendar')">カレンダー</button>
+          <button class="tab" onclick="switchPage('roadmap')">ロードマップ</button>
+        </div>
+        <div class="topbar-right">
+          <button class="add-btn" id="add-btn" onclick="openAddModal()">＋ 追加</button>
+        </div>
+      </div>
+
+      <div class="main">
+        <!-- CALENDAR PAGE -->
+        <div class="page active" id="page-calendar">
+          <div class="cal-wrap">
+            <div class="cal-header">
+              <div class="cal-nav">
+                <button class="nav-btn" onclick="calNav(-1)">‹</button>
+                <div class="cal-title" id="cal-title"></div>
+                <button class="nav-btn" onclick="calNav(1)">›</button>
+              </div>
+              <button class="today-btn" onclick="calToday()">今日</button>
+              <div class="view-switch" style="margin-left:auto">
+                <button class="vs-btn active" onclick="setCalView('month')">月</button>
+                <button class="vs-btn" onclick="setCalView('week')">週</button>
+                <button class="vs-btn" onclick="setCalView('day')">日</button>
+              </div>
+            </div>
+            <div class="cal-body" id="cal-body"></div>
+          </div>
+        </div>
+
+        <!-- ROADMAP PAGE -->
+        <div class="page" id="page-roadmap">
+          <div class="rm-wrap" id="rm-wrap"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL -->
+    <div
+      class="modal-bg"
+      id="modal-bg"
+      style="display:none"
+      onclick="if(event.target===this)closeModal()"
+    >
+      <div class="modal" id="modal-content"></div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
+
