@@ -466,9 +466,9 @@ function renderRoadmap() {
       <div class="phase-todos">`;
 
     phTodos.forEach((t) => {
-      const C2 = COLORS[t.color];
+      const C2 = COLORS[Number(t.color) % COLORS.length] || COLORS[0];
       const crosses = t.start < ph.start || t.end > ph.end;
-      html += `<div class="todo-item" onclick="openEditModal(${t.id})">
+      html += `<div class="todo-item todo-item--accent${t.done ? ' is-done' : ''}" onclick="openEditModal(${t.id})" style="--todo-accent:${C2.fg}">
         <div class="todo-check ${t.done ? 'done' : ''}" onclick="event.stopPropagation();toggleDone(${t.id})">${t.done ? '✓' : ''}</div>
         <div class="todo-text ${t.done ? 'done' : ''}">${t.title}${crosses ? ' <span style="font-size:11px;color:var(--text3)">跨り</span>' : ''}</div>
         <div class="todo-dates">

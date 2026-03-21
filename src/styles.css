@@ -614,12 +614,73 @@ body {
   align-items: center;
   gap: 8px;
   padding: 5px 4px;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
-  transition: background 0.1s;
+  transition: background 0.18s ease, box-shadow 0.22s ease;
+}
+/* TODO カラー：左のグラデバー＋ホバーで光彩（さりげなく強め） */
+.todo-item--accent {
+  --todo-accent: var(--accent);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.todo-item--accent::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, white 22%, var(--todo-accent)) 0%,
+    var(--todo-accent) 42%,
+    color-mix(in srgb, black 16%, var(--todo-accent)) 100%
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--todo-accent) 35%, var(--surface2)),
+    0 0 16px color-mix(in srgb, var(--todo-accent) 28%, transparent);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, opacity 0.2s ease, filter 0.2s ease;
+}
+.todo-item--accent:hover::before {
+  transform: scaleX(1.15);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--todo-accent) 45%, var(--surface2)),
+    0 0 20px color-mix(in srgb, var(--todo-accent) 42%, transparent);
+}
+.todo-item--accent.is-done::before {
+  opacity: 0.55;
+  filter: saturate(0.75);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--todo-accent) 22%, var(--surface2));
+}
+body[data-theme='light'] .todo-item--accent::before {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--todo-accent) 30%, var(--border)),
+    0 0 12px color-mix(in srgb, var(--todo-accent) 22%, transparent);
+}
+body[data-theme='light'] .todo-item--accent:hover::before {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--todo-accent) 40%, var(--border)),
+    0 0 18px color-mix(in srgb, var(--todo-accent) 32%, transparent);
+}
+.todo-item--accent .todo-check,
+.todo-item--accent .todo-text,
+.todo-item--accent .todo-dates {
+  position: relative;
+  z-index: 1;
 }
 .todo-item:hover {
   background: var(--surface3);
+}
+.todo-item--accent:hover {
+  background: color-mix(in srgb, var(--todo-accent) 5%, var(--surface3));
+}
+body[data-theme='light'] .todo-item--accent:hover {
+  background: color-mix(in srgb, var(--todo-accent) 6%, var(--surface2));
 }
 .todo-check {
   width: 14px;
