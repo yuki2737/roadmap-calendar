@@ -366,7 +366,6 @@ function renderWeek() {
     const phaseForDay = rel.find((it) => it.type === 'フェーズ' && inRange(it, d));
     const here = rel.filter((it) => it.type !== 'フェーズ' && inRange(it, d));
 
-    const MAX_WEEK_BARS = 6;
     const sortedHere = here
       .slice()
       .sort((a, b) => {
@@ -376,24 +375,20 @@ function renderWeek() {
         if (a.type !== b.type) return a.type === '習慣' ? -1 : 1;
         return a.start.localeCompare(b.start);
       });
-    const overflow = Math.max(0, sortedHere.length - MAX_WEEK_BARS);
     html += `<div class="week-cell" onclick="openAddOnDate('${ds}')"><div class="week-dn ${isT ? 'today' : ''}">${DOW[d.getDay()]} ${d.getDate()}</div>`;
     if (phaseForDay) {
-      const PC = COLORS[phaseForDay.color];
+      const PC = COLORS[Number(phaseForDay.color) % COLORS.length] || COLORS[0];
       const idx = phaseIndexById.get(phaseForDay.id);
       const phaseNum = typeof idx === 'number' ? `Phase ${idx}` : 'Phase';
       const phaseTitle = extractPhaseTitle(phaseForDay.title);
       html += `<div class="week-phase-indicator"><span class="phase-pill" style="background:${PC.bg};border-color:${PC.fg};color:${PC.fg}">${phaseNum}</span><span class="week-phase-title">${phaseTitle}</span></div>`;
     }
 
-    sortedHere.slice(0, MAX_WEEK_BARS).forEach((it) => {
-      const C = COLORS[it.color];
+    sortedHere.forEach((it) => {
+      const C = COLORS[Number(it.color) % COLORS.length] || COLORS[0];
       const icon = it.type === '習慣' ? '●' : '▢';
       html += `<div class="week-bar${it.done ? ' done' : ''}" style="background:${C.bg};color:${C.fg}" onclick="event.stopPropagation();openEditModal(${it.id})">${icon} ${it.title}</div>`;
     });
-    if (overflow) {
-      html += `<div class="overflow-tag week-overflow">+${overflow}</div>`;
-    }
     html += `</div>`;
   }
   html += `</div>`;

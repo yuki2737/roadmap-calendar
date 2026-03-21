@@ -404,8 +404,12 @@ body {
   /* Align with header row: header doesn't have vertical borders. */
   border-right: none;
   border-bottom: 1px solid var(--border);
-  padding: 6px;
-  min-height: 180px;
+  padding: 5px 5px 6px;
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   cursor: pointer;
   box-sizing: border-box;
   min-width: 0;
@@ -414,21 +418,22 @@ body {
   background: var(--surface2);
 }
 .week-dn {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text2);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
 }
 .week-dn.today {
   color: var(--accent);
   font-weight: 500;
 }
 .week-bar {
-  height: 20px;
-  border-radius: 4px;
-  margin-bottom: 3px;
-  font-size: 11px;
-  line-height: 20px;
-  padding: 0 7px;
+  height: 16px;
+  border-radius: 3px;
+  margin-bottom: 2px;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -447,22 +452,18 @@ body {
 .week-phase-indicator {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 2px 0 6px;
+  gap: 4px;
+  margin: 0 0 4px;
   overflow: hidden;
 }
 
 .week-phase-title {
   flex: 1;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.week-overflow {
-  margin-top: 2px;
 }
 
 /* day view */
@@ -1021,38 +1022,34 @@ body[data-theme='light'] .todo-item--accent:hover {
   }
 
   .week-cell {
-    min-height: 110px;
-    padding: 4px;
+    min-height: 88px;
+    padding: 3px 3px 4px;
   }
   .week-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 
   .week-dn {
-    font-size: 11px;
+    font-size: 10px;
     margin-bottom: 2px;
   }
 
   .week-bar {
-    height: 14px;
-    line-height: 14px;
-    font-size: 9px;
-    padding: 0 6px;
+    height: 13px;
+    line-height: 13px;
+    font-size: 8px;
+    padding: 0 4px;
     margin-bottom: 1px;
-    border-radius: 3px;
+    border-radius: 2px;
   }
 
   .week-phase-indicator {
-    margin: 1px 0 3px;
-    gap: 4px;
+    margin: 0 0 2px;
+    gap: 3px;
   }
 
   .week-phase-title {
-    font-size: 9px;
-  }
-
-  .week-overflow {
-    margin-top: 0px;
+    font-size: 8px;
   }
 
   .habit-grid {
